@@ -31,7 +31,7 @@ function run(cmd, args) {
     const p = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     p.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
-    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.split('\n').filter(Boolean).slice(-3).join(' ')))));
+    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.split('\n').filter((l) => l && !/Qavg|frames left/.test(l)).slice(-8).join(' | ')))));
   });
 }
 
@@ -42,6 +42,7 @@ export async function transcodeToHls(src, outDir, info, { preset = 'veryfast', b
   const short = Math.min(info.width, info.height);
   let rungs = LADDER.filter((r) => r.h <= short + 8).map((r) => ({ ...r, vb: Math.round(r.vb * bitrateScale) }));
   if (!rungs.length) rungs = [{ ...LADDER[0], h: short - (short % 2) }];
+  for (const r of rungs) fs.mkdirSync(path.join(outDir, `v${r.h}p`), { recursive: true }); // older ffmpeg won't create variant dirs
   const n = rungs.length;
   const split = `[0:v]split=${n}${rungs.map((_, i) => `[v${i}]`).join('')};` + rungs.map((r, i) => `[v${i}]scale=${portrait ? `${r.h}:-2` : `-2:${r.h}`}[v${i}o]`).join(';');
   const args = ['-y', '-i', src, '-filter_complex', split];

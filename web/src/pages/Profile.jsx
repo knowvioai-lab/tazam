@@ -14,6 +14,7 @@ function Toggle({ label, sub, checked, onChange }) {
 function Overview() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
+  const toast = useToast();
   const items = [
     ['/profile/subscription', CreditCard, 'Subscription & payments'], ['/profile/settings', Settings, 'Playback & preferences'], ['/profile/notifications', Bell, 'Notifications'],
     ['/profile/security', Lock, 'Password & sessions'], ['/profile/privacy', Shield, 'Privacy & data'], ['/profile/support', LifeBuoy, 'Help & support'],
@@ -23,7 +24,7 @@ function Overview() {
       <div className="card p-5 flex items-center gap-4">
         <Avatar src={user.avatar_url} name={user.full_name} size={64} />
         <div className="min-w-0 flex-1"><div className="font-display text-xl font-semibold truncate">{user.full_name}</div><div className="text-sm text-fg-muted truncate">@{user.username} · {user.email}</div>
-          {!user.email_verified && <button onClick={async () => { const r = await post('/auth/resend-verification'); if (r.dev_verification_token) nav(`/verify-email?token=${r.dev_verification_token}`); }} className="text-xs text-warn mt-1">Verify your email</button>}</div>
+          {!user.email_verified && <button onClick={async () => { const r = await post('/auth/resend-verification'); if (r.dev_verification_token) nav(`/verify-email?token=${r.dev_verification_token}`); else toast(`Verification link sent to ${user.email}`, 'success'); }} className="text-xs text-warn mt-1">Verify your email · resend link</button>}</div>
       </div>
       <Link to={user.premium ? '/profile/subscription' : '/plans'} className={cx('mt-3 flex items-center gap-3 rounded-2xl p-4 border', user.premium ? 'border-brand/30 bg-brand/10' : 'border-white/10 bg-gradient-to-r from-brand-violet/30 via-brand-magenta/20 to-brand-orange/15')}>
         <Crown className="text-brand-orange" /><div className="flex-1"><div className="font-semibold">{user.premium ? 'Premium' : 'Free plan'}</div><div className="text-xs text-fg-muted">{user.premium ? (user.subscription?.cancel_at_period_end ? `Ends ${new Date(user.subscription.period_end).toLocaleDateString()}` : `Renews ${user.subscription?.period_end ? new Date(user.subscription.period_end).toLocaleDateString() : ''}`) : 'Upgrade for unlimited premium titles'}</div></div><ChevronRight size={18} />

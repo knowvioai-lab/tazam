@@ -144,14 +144,51 @@ export async function audit(req, action, target_type, target_id, details, client
 }
 
 // ─── Notifications (in-app; email/push via provider hooks) ───
+// Notification types that are also emailed (respecting the user's email preference; security & payments always)
+const EMAIL_TYPES = new Set(['security', 'subscription', 'payment_failed', 'refund', 'purchase', 'earnings_settled', 'withdrawal',
+  'creator_status', 'content_approved', 'content_rejected', 'processing_failed', 'new_episode', 'new_season', 'new_movie', 'new_series', 'report_update', 'appeal', 'support']);
+const ALWAYS_EMAIL = new Set(['security', 'payment_failed', 'refund', 'withdrawal']);
+
 export async function notify(userId, type, title, body, link, client = pool) {
   await client.query('INSERT INTO notifications (user_id,type,title,body,link) VALUES ($1,$2,$3,$4,$5)', [userId, type, title, body || null, link || null]);
-  // Email / push delivery hook — wire a transactional email provider (e.g. Resend/SES) and FCM/APNs here.
   if (process.env.LOG_NOTIFICATIONS === 'true') console.log(`[notify] ${userId} ${type}: ${title}`);
+  if (!EMAIL_TYPES.has(type) || !process.env.RESEND_API_KEY) return;
+  // Fire-and-forget so a slow email provider never blocks a request or a payment transaction
+  setImmediate(async () => {
+    try {
+      const u = (await pool.query(`SELECT u.email, u.full_name, u.status, coalesce((p.notification_prefs->>'email')::boolean, true) email_ok
+        FROM users u LEFT JOIN user_preferences p ON p.user_id=u.id WHERE u.id=$1`, [userId])).rows[0];
+      if (!u || u.status === 'deleted' || (!u.email_ok && !ALWAYS_EMAIL.has(type))) return;
+      const url = link ? `${env.PUBLIC_URL}${link}` : env.PUBLIC_URL;
+      await sendEmail(u.email, title, `${body ? body + '\n\n' : ''}${url}`, { cta: link ? { label: 'Open Tazam', url } : null, name: u.full_name });
+    } catch (e) { console.error('[notify email]', e.message); }
+  });
 }
-export async function sendEmail(to, subject, text) {
-  // Transactional email abstraction. In development the message is logged.
-  console.log(`\n[email] to=${to}\n  subject: ${subject}\n  ${text}\n`);
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function emailHtml(subject, text, { cta, name } = {}) {
+  const paras = esc(text).split(/\n\n+/).map((p) => p.replace(/(https?:\/\/\S+)/g, '<a href="$1" style="color:#A78BFA">$1</a>')).map((p) => `<p style="margin:0 0 14px;line-height:1.55">${p}</p>`).join('');
+  return `<!doctype html><html><body style="margin:0;background:#0D0D12;font-family:Inter,Segoe UI,Arial,sans-serif;color:#F5F5FA">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#0D0D12;padding:32px 12px"><tr><td align="center">
+  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#1B1B24;border-radius:16px;border:1px solid #2E2E3B">
+  <tr><td style="padding:28px 28px 0"><img src="${env.PUBLIC_URL}/logo-mark.png" width="36" height="36" alt="" style="vertical-align:middle"> <span style="font-size:22px;font-weight:700;vertical-align:middle;margin-left:6px">Tazam</span></td></tr>
+  <tr><td style="padding:22px 28px 8px"><h1 style="font-size:20px;margin:0 0 14px">${esc(subject)}</h1>${name ? `<p style="margin:0 0 14px">Hi ${esc(name.split(' ')[0])},</p>` : ''}${paras}
+  ${cta ? `<p style="margin:22px 0"><a href="${cta.url}" style="display:inline-block;background:linear-gradient(100deg,#6E00FF,#E81CFF,#FF8A00);color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px">${esc(cta.label)}</a></p>` : ''}</td></tr>
+  <tr><td style="padding:8px 28px 26px;color:#6E6E82;font-size:12px">You’re receiving this because you have a Tazam account. Manage email preferences in Profile → Notifications.</td></tr>
+  </table></td></tr></table></body></html>`;
+}
+
+/** Transactional email via Resend (https://resend.com). Without RESEND_API_KEY the message is logged instead. */
+export async function sendEmail(to, subject, text, opts = {}) {
+  if (!process.env.RESEND_API_KEY) { console.log(`\n[email] to=${to}\n  subject: ${subject}\n  ${text}\n`); return { logged: true }; }
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Tazam <onboarding@resend.dev>', to: [to], subject, text, html: emailHtml(subject, text, opts),
+      ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}) }),
+  });
+  if (!r.ok) { const e = await r.text(); console.error(`[email] Resend error ${r.status}: ${e.slice(0, 300)}`); throw new Error('Email could not be sent'); }
+  return r.json();
 }
 
 // ─── System config ───

@@ -60,7 +60,7 @@ export default function AuthPages({ mode }) {
         <button className="btn btn-brand h-12" disabled={busy}>{busy && <Spinner />}Sign in</button>
         <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => toast('Google sign-in needs provider keys — see README.')} className="btn btn-ghost">Google</button><button type="button" onClick={() => toast('Apple sign-in needs provider keys — see README.')} className="btn btn-ghost">Apple</button></div>
         <p className="text-sm text-fg-muted text-center">New to Tazam? <Link to={`/register?next=${encodeURIComponent(next)}`} className="text-fg font-medium">Create an account</Link></p>
-        <details className="text-xs text-fg-dim mt-2"><summary className="cursor-pointer">Demo accounts</summary><p className="mt-2 leading-relaxed">Password for all: <code>Tazam@2026</code><br />viewer@tazam.app (Premium) · free@tazam.app<br />novaokafor@tazam.app (Creator)<br />admin@tazam.app · moderator@tazam.app · finance@tazam.app</p></details>
+        <details className="text-xs text-fg-dim mt-2"><summary className="cursor-pointer">Demo accounts</summary><p className="mt-2 leading-relaxed">Ask the site owner for the demo password.<br />viewer@tazam.app (Premium) · free@tazam.app<br />novaokafor@tazam.app (Creator)<br />admin@tazam.app · moderator@tazam.app · finance@tazam.app</p></details>
       </form>
     </Shell>
   );

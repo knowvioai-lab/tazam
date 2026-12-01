@@ -33,7 +33,8 @@ r.post('/creators/apply', ...requireAuth, ah(async (req, res) => {
   const d = validate(applySchema, req.body);
   const ex = await one('SELECT * FROM creator_profiles WHERE user_id=$1', [req.user.id]);
   if (ex && !['rejected'].includes(ex.status)) throw conflict(`You already have a creator application (${ex.status.replace('_', ' ')})`);
-  if (!req.user.email_verified && env.NODE_ENV === 'production') throw forbidden('Verify your email before applying');
+  // Only enforced once a transactional email provider is connected (otherwise users could never receive the link)
+  if (!req.user.email_verified && process.env.REQUIRE_EMAIL_VERIFICATION === 'true') throw forbidden('Verify your email before applying. Check your inbox for the link, or resend it from Profile.');
   const masked = d.id_document_ref.replace(/.(?=.{4})/g, '•'); // never store full ID numbers in plain text
   const vals = [req.user.id, d.display_name, req.user.username, d.legal_name, d.biography, d.avatar_url, d.country, d.payout_currency, d.categories, d.is_studio, d.id_document_type, masked];
   const c = ex

@@ -46,7 +46,9 @@ export async function publicUser(u) {
 async function sendVerification(user) {
   const t = randomToken(24);
   await q(`INSERT INTO email_tokens (user_id, kind, token_hash, expires_at) VALUES ($1,'verify',$2, now() + interval '2 days')`, [user.id, sha256(t)]);
-  await sendEmail(user.email, 'Verify your Tazam account', `Verify your email: ${env.PUBLIC_URL}/verify-email?token=${t}`);
+  const url = `${env.PUBLIC_URL}/verify-email?token=${t}`;
+  await sendEmail(user.email, 'Verify your Tazam account', `Welcome to Tazam! Confirm your email address to finish setting up your account. This link expires in 2 days.\n\n${url}`,
+    { cta: { label: 'Verify email', url }, name: user.full_name }).catch((e) => console.error('[verify email]', e.message));
   return t;
 }
 
@@ -109,12 +111,14 @@ r.post('/logout', ah(async (req, res) => {
 
 r.post('/forgot-password', authLimiter, ah(async (req, res) => {
   const { email } = validate(z.object({ email: z.string().email() }), req.body);
-  const u = await one('SELECT id, email FROM users WHERE lower(email)=lower($1)', [email]);
+  const u = await one('SELECT id, email, full_name FROM users WHERE lower(email)=lower($1)', [email]);
   let dev;
   if (u) {
     const t = randomToken(24);
     await q(`INSERT INTO email_tokens (user_id, kind, token_hash, expires_at) VALUES ($1,'reset',$2, now() + interval '1 hour')`, [u.id, sha256(t)]);
-    await sendEmail(u.email, 'Reset your Tazam password', `Reset link (valid 1 hour): ${env.PUBLIC_URL}/reset-password?token=${t}`);
+    const url = `${env.PUBLIC_URL}/reset-password?token=${t}`;
+    await sendEmail(u.email, 'Reset your Tazam password', `We received a request to reset your password. This link is valid for 1 hour. If you didn't ask for this, you can ignore this email.\n\n${url}`,
+      { cta: { label: 'Reset password', url } }).catch((e) => console.error('[reset email]', e.message));
     dev = t;
   }
   // Same response whether or not the email exists (prevents account enumeration)

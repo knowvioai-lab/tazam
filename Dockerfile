@@ -1,12 +1,12 @@
 # Tazam — single-service image: API + workers + web app
-FROM node:22-bookworm-slim AS web
+FROM node:22-trixie-slim AS web
 WORKDIR /app/web
 COPY web/package*.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM node:22-bookworm-slim
+FROM node:22-trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg python3 python3-pil ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/server
 COPY server/package*.json ./
